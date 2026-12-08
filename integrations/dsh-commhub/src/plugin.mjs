@@ -7,6 +7,7 @@ import { SessionSeq } from "@deepseek-ai/dsh-session";
 import { defineTool } from "@deepseek-ai/dsh-tools";
 import { createHubClient } from "./hub-client.mjs";
 import { createLedger } from "./ledger.mjs";
+import { resolveModelTarget } from "./model-apply.mjs";
 import { createCommhubNode } from "./node-loop.mjs";
 import { listNodeFiles, readNodeFile } from "./node-files.mjs";
 import { loadState, saveState } from "./state.mjs";
@@ -112,16 +113,12 @@ export function apply(ctx, config) {
       if (patch.channels !== undefined) {
         throw new Error("channel patches are not supported by the DSH CommHub plugin");
       }
-      const model = patch.model.trim();
-      const provider = state.provider;
-      const models = await ctx.llm.listModels(provider);
-      if (!models.some((row) => row.id === model)) {
-        throw new Error(`model ${model} is not available for provider ${provider}`);
-      }
-      await ctx.llm.resolveCallConfig({ provider, model });
-      state.model = model;
+      const target = await resolveModelTarget(ctx.llm, state.provider, patch.model);
+      await ctx.llm.resolveCallConfig(target);
+      state.model = target.model;
+      state.provider = target.provider;
       saveState(state);
-      return { provider, model };
+      return target;
     },
     onRulesFileRequest: async (request) => {
       if (request.op === "files_list") return listNodeFiles(state.projectDir, request.content);
